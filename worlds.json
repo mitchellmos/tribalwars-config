@@ -3,14 +3,6 @@
   "defaultDurationDays": 1,
   "worlds": [
     {
-      "id": "en154",
-      "name": "World 154",
-      "url": "https://en154.tribalwars.net",
-      "market": "en",
-      "category": "regular",
-      "startsAt": "2026-02-19T10:00:00Z"
-    },
-    {
       "id": "en156",
       "name": "World 156",
       "url": "https://en156.tribalwars.net",
