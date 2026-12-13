@@ -1,108 +1,40 @@
-# Tribal Wars Config
+# Tribal Wars World Registry
 
-Automatically maintained source of truth for the Tribal Wars worlds used by the map generator and website.
+A versioned JSON registry of Tribal Wars worlds, maintained by a Node.js discovery pipeline. It gives the map generator and website a shared list of worlds, including their market, category, and start time.
 
-## What it does
+[Published registry](https://raw.githubusercontent.com/mitchellmos/tribalwars-config/main/worlds.json) · [JSON Schema](schema/worlds.schema.json) · [Live maps](https://superdogmaps.com/)
 
-The updater reads each configured market's public world selector and settings pages. It:
+## How it works
 
-- Includes standard, classic/special, and casual worlds.
-- Excludes speed servers.
-- Reads each world's localized start date and converts it to UTC.
-- Publishes deterministic, validated JSON in `worlds.json`.
-- Adds newly published worlds automatically.
-- Removes a missing world only after a 72-hour grace period.
-- Commits only when the public config or removal state changes.
-- Sends a Discord notification when `worlds.json` changes.
+1. The updater discovers worlds from each enabled market’s public world selector and reads start dates from the world settings pages. It includes regular, casual, and special worlds and skips speed servers.
+2. Market-specific date formats and time zones convert local start times to UTC. Policy checks, a 72-hour grace period for missing worlds, and manual overrides help protect the registry from transient discovery failures.
+3. A GitHub Actions workflow runs daily at 20:00 UTC. It validates the result, commits changes to the registry or removal state, and sends a Discord notification when the published registry changes.
 
-The workflow is scheduled once daily at 20:00 UTC (21:00 Dutch winter time / 22:00 Dutch summer time) and can also be started manually. Delayed GitHub Actions runs still proceed; there is no time-of-day gate.
+The [map generator](https://github.com/mitchellmos/tribalwars-map) uses the registry to decide which worlds to render. The [website build](https://github.com/mitchellmos/maps-website) uses it to generate navigation and pages for English worlds.
 
-## Published config
+## Try it locally
 
-Consumers should fetch:
-
-```text
-https://raw.githubusercontent.com/mitchellmos/tribalwars-config/main/worlds.json
-```
-
-Example:
-
-```json
-{
-  "schemaVersion": 1,
-  "defaultDurationDays": 1,
-  "worlds": [
-    {
-      "id": "en156",
-      "name": "World 156",
-      "url": "https://en156.tribalwars.net",
-      "market": "en",
-      "category": "regular",
-      "startsAt": "2026-06-17T09:00:00Z"
-    }
-  ]
-}
-```
-
-`category` is always `regular`, `casual`, or `special`. `startsAt` is always an absolute UTC ISO 8601 timestamp. A world may optionally provide `durationDays`; otherwise consumers use `defaultDurationDays`.
-
-## Required setup
-
-After pushing the repository:
-
-1. Open **Settings → Actions → General → Workflow permissions** and enable **Read and write permissions**.
-2. Create a Discord webhook for the desired channel.
-3. Add it under **Settings → Secrets and variables → Actions** as `DISCORD_WEBHOOK_URL`.
-4. Open **Actions → Test Discord notification → Run workflow** to verify the webhook.
-5. Open **Actions → Update world registry → Run workflow** to verify live discovery and repository writes.
-
-The repository must remain publicly readable if consumers use the raw GitHub URL without authentication.
-
-## Local verification
-
-Node.js 24 LTS is required.
+Requires Node.js 24 LTS.
 
 ```bash
+git clone https://github.com/mitchellmos/tribalwars-config.git
+cd tribalwars-config
 npm ci
 npm test
 npm run validate
-npm run preview
 ```
 
-`npm run preview` fetches the live pages and prints the complete prospective `worlds.json` without writing files.
+Run `npm run preview` to fetch the live game pages and print the proposed registry without writing files. Run `npm run update` to apply the update locally.
 
-To apply a live update locally:
+## Registry contract
 
-```bash
-npm run update
-```
-
-## Configuration
+`worlds.json` contains `schemaVersion`, `defaultDurationDays`, and a `worlds` array. Each world has an ID, name, URL, market, category, and ISO 8601 start time in UTC. The optional `durationDays` overrides the default lookback for conquest and loss maps. Consumers validate the schema before using the registry and retain their previously published output if the registry is unavailable or invalid.
 
 | File | Purpose |
-|---|---|
-| `worlds.json` | Published source of truth consumed by other repositories |
-| `markets.json` | Versioned market hostname, locale, date format, timezone, and inclusion rules |
-| `policy.json` | Update thresholds, retries, default duration, and removal grace period |
-| `overrides.json` | Manual include, exclude, and per-world duration exceptions |
-| `.state/missing-worlds.json` | Internal first-observed-absence timestamps |
-| `schema/worlds.schema.json` | Public config schema |
+| --- | --- |
+| [`markets.json`](markets.json) | Market URLs, localized labels, date formats, and IANA time zones. Set `enabled` to `false` to exclude a market. |
+| [`policy.json`](policy.json) | Discovery thresholds, retries, map lookback default, and removal grace period. |
+| [`overrides.json`](overrides.json) | Manual inclusions, exclusions, and per-world duration overrides. |
+| [`schema/worlds.schema.json`](schema/worlds.schema.json) | Schema for the published registry. |
 
-International `.tribalwars.net` worlds use `Europe/London`, which handles GMT and BST automatically. Additional markets can be added to `markets.json` with their own hostname suffix, optional page-locale path segment, localized labels, date format, and IANA timezone.
-
-`markets.json` has its own `schemaVersion`, which must be `1`. A market can set `enabled` to `false` to skip automatic discovery and omit its worlds from publication while it is not ready to appear on the website; omitted `enabled` values default to enabled.
-
-## Consumer requirements
-
-Consumers should:
-
-1. Fetch and validate the config during build or deployment.
-2. Reject unsupported `schemaVersion` values.
-3. Use the explicit per-world `category` rather than inferring it from IDs or localized names.
-4. Skip map generation while `startsAt` is later than the current UTC time.
-5. Use `durationDays` or fall back to `defaultDurationDays`.
-6. Keep the previously deployed output if the config cannot be downloaded or validated.
-
-Integration changes for `tribalwars-map` and `maps-website` are handled in those repositories.
-
-See [the implementation plan](docs/implementation-plan.md) for the detailed design and verification criteria.
+For a separate deployment, the [update workflow](.github/workflows/update-worlds.yml) needs permission to write repository contents and the `DISCORD_WEBHOOK_URL` Actions secret to send change notifications. The [Discord test workflow](.github/workflows/test-discord.yml) verifies the webhook independently.
